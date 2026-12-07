@@ -1,0 +1,53 @@
+name: "GitHub PR Preflight Check"
+description: "Check a GitHub issue for hidden competing PRs, repo contribution gates, and maintainer merge velocity using GitHub GraphQL & REST APIs."
+author: "Ankit Anand Singh"
+
+branding:
+  icon: "shield"
+  color: "green"
+
+inputs:
+  target:
+    description: "GitHub issue URL or owner/repo#number slug"
+    required: true
+  github_token:
+    description: "GitHub token with public_repo / read:org scope"
+    required: false
+    default: ${{ github.token }}
+  fail_on_skip:
+    description: "Fail the workflow step if the issue evaluates to SKIP"
+    required: false
+    default: "false"
+
+outputs:
+  report_json:
+    description: "JSON pre-flight report"
+    value: ${{ steps.preflight.outputs.report_json }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install gh-pr-preflight
+      shell: bash
+      run: pip install --no-cache-dir "${{ github.action_path }}"
+    - name: Run preflight
+      id: preflight
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github_token }}
+        PREFLIGHT_TARGET: ${{ inputs.target }}
+        FAIL_ON_SKIP: ${{ inputs.fail_on_skip }}
+      run: |
+        FLAGS="--json"
+        if [ "$FAIL_ON_SKIP" = "true" ]; then
+          FLAGS="$FLAGS --fail-on-skip"
+        fi
+        OUT=$(gh-pr-preflight "$PREFLIGHT_TARGET" $FLAGS)
+        echo "report_json<<EOF" >> "$GITHUB_OUTPUT"
+        echo "$OUT" >> "$GITHUB_OUTPUT"
+        echo "EOF" >> "$GITHUB_OUTPUT"
+        echo "$OUT"
